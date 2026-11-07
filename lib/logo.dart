@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// The Wattly logo: a W inside a usage ring, on an orange rounded square.
-/// Drawn in code (same geometry as `branding/icon.svg`) so it stays sharp at
-/// any size.
+import 'theme.dart';
+
+/// The in-app Wattly mark: a W inside a usage ring on a transparent background.
 class WattlyLogo extends StatelessWidget {
   const WattlyLogo({super.key, this.size = 32});
 
@@ -18,7 +18,7 @@ class WattlyLogo extends StatelessWidget {
       child: ExcludeSemantics(
         child: SizedBox.square(
           dimension: size,
-          child: const CustomPaint(painter: _LogoPainter()),
+          child: CustomPaint(painter: _LogoPainter(Palette.of(context).accentText)),
         ),
       ),
     );
@@ -26,9 +26,9 @@ class WattlyLogo extends StatelessWidget {
 }
 
 class _LogoPainter extends CustomPainter {
-  const _LogoPainter();
+  const _LogoPainter(this.color);
 
-  static const _box = Rect.fromLTWH(0, 0, 256, 256);
+  final Color color;
   static const _center = Offset(128, 132);
   static const _radius = 84.0;
 
@@ -36,16 +36,6 @@ class _LogoPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 256);
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(_box, const Radius.circular(58)),
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFB63D), Color(0xFFFF9500)],
-        ).createShader(_box),
-    );
 
     // Ring: a faint full track with a 75% progress arc starting at 12 o'clock.
     final stroke = Paint()
@@ -55,14 +45,14 @@ class _LogoPainter extends CustomPainter {
     canvas.drawCircle(
       _center,
       _radius,
-      stroke..color = Colors.white.withValues(alpha: 0.28),
+      stroke..color = color.withValues(alpha: 0.28),
     );
     canvas.drawArc(
       Rect.fromCircle(center: _center, radius: _radius),
       -math.pi / 2,
       math.pi * 1.5,
       false,
-      stroke..color = Colors.white,
+      stroke..color = color,
     );
 
     canvas.drawPath(
@@ -77,12 +67,12 @@ class _LogoPainter extends CustomPainter {
         ..strokeWidth = 15
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..color = Colors.white,
+        ..color = color,
     );
 
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_LogoPainter oldDelegate) => oldDelegate.color != color;
 }

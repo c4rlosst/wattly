@@ -66,7 +66,13 @@ void main() {
     await tester.pumpWidget(WattlyApp(store: store));
 
     expect(find.byType(WattlyLogo), findsOneWidget);
-    expect(find.text('Wattly'), findsOneWidget);
+    expect(find.text('Wattly'), findsNothing);
+
+    final addButton = tester.getRect(find.byKey(const Key('add-usage')));
+    final tabBar = tester.getRect(find.text('Usage').last);
+    expect(addButton.center.dx, lessThan(195));
+    expect(addButton.top, greaterThan(844 / 2));
+    expect(addButton.bottom, lessThan(tabBar.top));
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();

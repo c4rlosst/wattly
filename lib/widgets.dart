@@ -109,30 +109,20 @@ class Tappable extends StatelessWidget {
   }
 }
 
-/// Logo and name for the top-left of a navigation bar.
+/// Standalone mark for the navigation bar.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const WattlyLogo(size: 28),
-        const SizedBox(width: 8),
-        Text('Wattly',
-            style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-                color: p.label)),
-      ],
+    return const Center(
+      widthFactor: 1,
+      child: WattlyLogo(size: 36),
     );
   }
 }
 
-/// Round accent "+" button used in navigation bars.
+/// Thumb-sized add button, positioned above the tabs.
 class AddButton extends StatelessWidget {
   const AddButton({super.key, required this.onPressed});
 
@@ -147,21 +137,12 @@ class AddButton extends StatelessWidget {
       child: Tappable(
         key: const Key('add-usage'),
         onTap: onPressed,
-        // The circle is 34 px, but the touch target is the standard 44 px, so
-        // a thumb doesn't miss it.
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Center(
-            child: Container(
-              width: 34,
-              height: 34,
-              alignment: Alignment.center,
-              decoration:
-                  BoxDecoration(color: p.accent, shape: BoxShape.circle),
-              child: PlusIcon(size: 16, color: p.onAccent),
-            ),
-          ),
+        child: Container(
+          width: 56,
+          height: 56,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+          child: PlusIcon(size: 22, color: p.onAccent),
         ),
       ),
     );

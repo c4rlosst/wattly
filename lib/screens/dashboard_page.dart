@@ -5,7 +5,6 @@ import '../format.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'add_usage_sheet.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key, required this.store});
@@ -52,12 +51,9 @@ class _DashboardPageState extends State<DashboardPage> {
           context,
           'Usage',
           leading: const BrandMark(),
-          trailing: AddButton(
-            onPressed: () => showAddUsageSheet(context, store),
-          ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
           sliver: SliverList.list(
             children: [
               Segmented<Period>(

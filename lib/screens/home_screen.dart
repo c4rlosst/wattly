@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../store.dart';
 import '../theme.dart';
+import '../widgets.dart';
+import 'add_usage_sheet.dart';
 import 'dashboard_page.dart';
 import 'history_page.dart';
 import 'settings_page.dart';
@@ -52,6 +54,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
         ],
       ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
+      floatingActionButton: _index < 2
+          ? AddButton(onPressed: () => showAddUsageSheet(context, store))
+          : null,
       bottomNavigationBar: CupertinoTabBar(
         currentIndex: _index,
         onTap: (i) => setState(() {

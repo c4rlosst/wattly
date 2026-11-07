@@ -6,7 +6,6 @@ import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'add_usage_sheet.dart';
 import 'cycle_history_page.dart';
 
 class HistoryPage extends StatefulWidget {
@@ -84,9 +83,6 @@ class _HistoryPageState extends State<HistoryPage> {
               style: TextStyle(fontSize: 17, color: p.accentText),
             ),
           ),
-          trailing: AddButton(
-            onPressed: () => showAddUsageSheet(context, store),
-          ),
         ),
         if (days.isEmpty)
           SliverFillRemaining(
@@ -124,7 +120,7 @@ class _HistoryPageState extends State<HistoryPage> {
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
             // Builds only the days on screen, however long the history is.
             sliver: SliverList.builder(
               itemCount: days.length + 1,
