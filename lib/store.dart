@@ -17,10 +17,13 @@ class WattlyStore extends ChangeNotifier {
     _load();
   }
 
+  /// An empty store used to check a backup without touching the real one.
+  WattlyStore._probe() : _prefs = null;
+
   static const _key = 'wattly_v1';
   static int _idCounter = 0;
 
-  final SharedPreferences _prefs;
+  final SharedPreferences? _prefs;
 
   double ratePerKwh = 0;
   String currency = '\$';
@@ -48,63 +51,121 @@ class WattlyStore extends ChangeNotifier {
       a.time.compareTo(b.time);
 
   void _load() {
-    final raw = _prefs.getString(_key);
+    final raw = _prefs?.getString(_key);
     if (raw == null) return;
     try {
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      ratePerKwh = (data['rate'] as num?)?.toDouble() ?? 0;
-      final resetDay = data['monthlyResetDay'];
-      monthlyResetDay = resetDay is int && resetDay >= 1 && resetDay <= 31
-          ? resetDay
-          : 1;
-      currency = data['currency'] as String? ?? currency;
-      // Data saved before the picker existed has only a symbol.
-      currencyCode =
-          data['currencyCode'] as String? ??
-          currencyBySymbol(currency)?.code ??
-          customCurrencyCode;
-      _appearance.value =
-          Appearance.values.asNameMap()[data['appearance']] ?? Appearance.light;
-      appliances.addAll(
-        (data['appliances'] as List? ?? []).map(
-          (e) => Appliance.fromJson(e as Map<String, dynamic>),
-        ),
-      );
-      entries.addAll(
-        (data['entries'] as List? ?? []).map(
-          (e) => UsageEntry.fromJson(e as Map<String, dynamic>),
-        ),
-      );
-      readings
-        ..addAll(
-          (data['readings'] as List? ?? []).map(
-            (e) => MeterReading.fromJson(e as Map<String, dynamic>),
-          ),
-        )
-        ..sort(_byTime);
+      _apply(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       // Corrupt data: start fresh rather than crash on launch.
-      appliances.clear();
-      entries.clear();
-      readings.clear();
+      _clear();
     }
   }
 
+  void _clear() {
+    ratePerKwh = 0;
+    monthlyResetDay = 1;
+    currency = '\$';
+    currencyCode = 'USD';
+    _appearance.value = Appearance.light;
+    appliances.clear();
+    entries.clear();
+    readings.clear();
+  }
+
+  /// Fills the store from saved or backed-up data. Throws if it is malformed,
+  /// leaving the store half-filled: callers clear or roll back.
+  void _apply(Map<String, dynamic> data) {
+    ratePerKwh = (data['rate'] as num?)?.toDouble() ?? 0;
+    final resetDay = data['monthlyResetDay'];
+    monthlyResetDay = resetDay is int && resetDay >= 1 && resetDay <= 31
+        ? resetDay
+        : 1;
+    currency = data['currency'] as String? ?? currency;
+    // Data saved before the picker existed has only a symbol.
+    currencyCode =
+        data['currencyCode'] as String? ??
+        currencyBySymbol(currency)?.code ??
+        customCurrencyCode;
+    _appearance.value =
+        Appearance.values.asNameMap()[data['appearance']] ?? Appearance.light;
+    appliances.addAll(
+      (data['appliances'] as List? ?? []).map(
+        (e) => Appliance.fromJson(e as Map<String, dynamic>),
+      ),
+    );
+    entries.addAll(
+      (data['entries'] as List? ?? []).map(
+        (e) => UsageEntry.fromJson(e as Map<String, dynamic>),
+      ),
+    );
+    readings
+      ..addAll(
+        (data['readings'] as List? ?? []).map(
+          (e) => MeterReading.fromJson(e as Map<String, dynamic>),
+        ),
+      )
+      ..sort(_byTime);
+  }
+
+  Map<String, dynamic> _toMap() => {
+    'rate': ratePerKwh,
+    'monthlyResetDay': monthlyResetDay,
+    'currency': currency,
+    'currencyCode': currencyCode,
+    'appearance': appearance.name,
+    'appliances': appliances.map((e) => e.toJson()).toList(),
+    'entries': entries.map((e) => e.toJson()).toList(),
+    'readings': readings.map((e) => e.toJson()).toList(),
+  };
+
   void _persist() {
     _unsaved = false;
-    _prefs.setString(
-      _key,
-      jsonEncode({
-        'rate': ratePerKwh,
-        'monthlyResetDay': monthlyResetDay,
-        'currency': currency,
-        'currencyCode': currencyCode,
-        'appearance': appearance.name,
-        'appliances': appliances.map((e) => e.toJson()).toList(),
-        'entries': entries.map((e) => e.toJson()).toList(),
-        'readings': readings.map((e) => e.toJson()).toList(),
-      }),
-    );
+    _prefs?.setString(_key, jsonEncode(_toMap()));
+  }
+
+  /// Everything the app keeps, as text for a backup file.
+  String exportJson() => const JsonEncoder.withIndent('  ').convert({
+    'app': 'wattly',
+    'version': 1,
+    'exportedAt': DateTime.now().toIso8601String(),
+    ..._toMap(),
+  });
+
+  /// What a backup file holds, or null if it isn't a Wattly backup. Changes
+  /// nothing.
+  ({int devices, int logs, int readings})? inspectBackup(String raw) {
+    final probe = WattlyStore._probe();
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map<String, dynamic>) return null;
+      if (data['app'] != null && data['app'] != 'wattly') return null;
+      if (data['entries'] is! List &&
+          data['readings'] is! List &&
+          data['appliances'] is! List) {
+        return null;
+      }
+      probe._apply(data);
+      return (
+        devices: probe.appliances.length,
+        logs: probe.entries.length,
+        readings: probe.readings.length,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      probe._appearance.dispose();
+    }
+  }
+
+  /// Replaces everything with the contents of a backup. Returns false, and
+  /// changes nothing, if the file isn't a usable backup.
+  bool restoreFromJson(String raw) {
+    if (inspectBackup(raw) == null) return false;
+    _clear();
+    _apply(jsonDecode(raw) as Map<String, dynamic>);
+    _unsaved = false;
+    _commit();
+    return true;
   }
 
   /// Saves right away and tells the screens. Used for everything except typing

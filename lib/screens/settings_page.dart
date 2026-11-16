@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../backup.dart';
 import '../currencies.dart';
 import '../format.dart';
 import '../icons.dart';
@@ -9,6 +10,41 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'currency_picker.dart';
+
+/// A tappable row with an accent icon, like "Add device".
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Tappable(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Icon(icon, size: 24, color: p.accentText),
+              const SizedBox(width: 12),
+              Text(label, style: TextStyle(fontSize: 17, color: p.accentText)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.store});
@@ -41,6 +77,78 @@ class _SettingsPageState extends State<SettingsPage> {
     _rate.dispose();
     _rateFocus.dispose();
     super.dispose();
+  }
+
+  Future<void> _tell(String title, String message) => showCupertinoDialog<void>(
+    context: context,
+    builder: (context) => CupertinoAlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        CupertinoDialogAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.pop(context),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _saveBackup() async {
+    final now = DateTime.now();
+    final name =
+        'wattly-backup-${now.year}-${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}.json';
+    final result = await saveBackupFile(name, widget.store.exportJson());
+    if (!mounted) return;
+    if (result == BackupSave.downloaded) {
+      await _tell('Backup saved', 'Look for $name in your Downloads or Files.');
+    }
+  }
+
+  Future<void> _restoreBackup() async {
+    final raw = await pickBackupFile();
+    if (raw == null || !mounted) return;
+    final found = widget.store.inspectBackup(raw);
+    if (found == null) {
+      await _tell(
+        'Not a Wattly backup',
+        'Pick the .json file you saved from Wattly.',
+      );
+      return;
+    }
+    final ok = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: const Text('Restore this backup?'),
+        content: Text(
+          '${found.logs} device ${found.logs == 1 ? 'log' : 'logs'}, '
+          '${found.readings} meter ${found.readings == 1 ? 'reading' : 'readings'} '
+          'and ${found.devices} saved ${found.devices == 1 ? 'device' : 'devices'}. '
+          'This replaces what is on this phone now.',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (widget.store.restoreFromJson(raw)) {
+      _rate.text = widget.store.ratePerKwh == 0
+          ? ''
+          : trimNumber(widget.store.ratePerKwh);
+      await _tell('Restored', 'Your data is back.');
+    } else {
+      await _tell('Could not restore', 'That file could not be read.');
+    }
   }
 
   Future<void> _addAppliance() async {
@@ -412,6 +520,27 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
               ),
               const SizedBox(height: 24),
+              if (backupSupported) ...[
+                Group(
+                  header: 'Backup',
+                  footer: 'Saves a file to your phone (choose Save to Files). If you ever delete the app or clear your browser data, open Wattly and tap Restore.',
+                  children: [
+                    _ActionRow(
+                      key: const Key('save-backup'),
+                      icon: CupertinoIcons.arrow_down_doc_fill,
+                      label: 'Save a backup',
+                      onTap: _saveBackup,
+                    ),
+                    _ActionRow(
+                      key: const Key('restore-backup'),
+                      icon: CupertinoIcons.arrow_up_doc_fill,
+                      label: 'Restore from a backup',
+                      onTap: _restoreBackup,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+              ],
               Group(
                 children: [
                   FormRow(

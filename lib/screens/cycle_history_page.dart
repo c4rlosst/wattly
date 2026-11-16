@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 
 import '../cycle_history.dart';
 import '../format.dart';
+import '../icons.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'cycle_detail_page.dart';
 
 class CycleHistoryPage extends StatefulWidget {
   const CycleHistoryPage({super.key, required this.store});
@@ -144,7 +146,15 @@ class _CycleCard extends StatelessWidget {
         : cycle.entries.isNotEmpty
         ? 'Device estimate'
         : 'Not enough data';
-    return Container(
+    return Tappable(
+      key: ValueKey('cycle-tap-${cycle.start.toIso8601String()}'),
+      onTap: () => Navigator.push(
+        context,
+        CupertinoPageRoute<void>(
+          builder: (_) => CycleDetailPage(cycle: cycle, store: store),
+        ),
+      ),
+      child: Container(
       key: ValueKey('cycle-${cycle.start.toIso8601String()}'),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -233,8 +243,24 @@ class _CycleCard extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: p.secondary),
             ),
           ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Text(
+                'Weekly usage',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: p.accentText,
+                ),
+              ),
+              const SizedBox(width: 6),
+              ChevronIcon(size: 13, color: p.accentText),
+            ],
+          ),
         ],
       ),
+    ),
     );
   }
 }

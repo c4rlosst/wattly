@@ -402,7 +402,9 @@ class _AddUsageSheetState extends State<_AddUsageSheet> {
                     key: const Key('reading'),
                     focusNode: _readingFocus,
                     controller: _reading,
-                    hint: '4821.6',
+                    hint: store.latestReading == null
+                        ? '0'
+                        : trimNumber(store.latestReading!.kwh),
                     textInputAction: TextInputAction.done,
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _save(),

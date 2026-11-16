@@ -105,3 +105,74 @@ List<CycleSummary> cycleHistory(
   }
   return cycles.reversed.toList();
 }
+
+/// One week of a cycle, counted from the cycle's first day (the last week may
+/// be shorter). [cost] is null when it can't be worked out.
+class CycleWeek {
+  const CycleWeek({
+    required this.start,
+    required this.end,
+    required this.kwh,
+    required this.hasData,
+    required this.cost,
+  });
+
+  final DateTime start;
+  final DateTime end;
+  final double kwh;
+  final bool hasData;
+  final double? cost;
+}
+
+extension CycleWeeks on CycleSummary {
+  int get weekCount => (calendarDaysBetween(start, end) + 6) ~/ 7;
+
+  int _weekOf(DateTime time) {
+    final week = calendarDaysBetween(start, time) ~/ 7;
+    // A reading exactly at the end of the cycle belongs to its last week.
+    return week.clamp(0, weekCount - 1);
+  }
+
+  /// Usage per week. Measured by the meter when the cycle has meter readings
+  /// (each rise is counted in the week of the reading that showed it, so
+  /// nothing is invented between readings); otherwise estimated from device
+  /// logs. Meter usage is priced at [currentRate], like the cycle total.
+  List<CycleWeek> weeks(double currentRate) {
+    final count = weekCount;
+    final sums = List.filled(count, 0.0);
+    final costs = List.filled(count, 0.0);
+    final logged = List.filled(count, false);
+    if (usesMeter) {
+      for (var i = 1; i < readings.length; i++) {
+        final w = _weekOf(readings[i].time);
+        final delta = readings[i].kwh - readings[i - 1].kwh;
+        sums[w] += delta;
+        costs[w] += delta * currentRate;
+        logged[w] = true;
+      }
+    } else {
+      for (final e in entries) {
+        final w = _weekOf(e.time);
+        sums[w] += e.kwh;
+        costs[w] += e.cost;
+        logged[w] = true;
+      }
+    }
+    final priced = !usesMeter || currentRate > 0;
+    return [
+      for (var i = 0; i < count; i++)
+        CycleWeek(
+          start: DateTime(start.year, start.month, start.day + i * 7),
+          end: _weekEnd(i),
+          kwh: sums[i],
+          hasData: logged[i],
+          cost: logged[i] && priced ? costs[i] : null,
+        ),
+    ];
+  }
+
+  DateTime _weekEnd(int i) {
+    final next = DateTime(start.year, start.month, start.day + (i + 1) * 7);
+    return next.isAfter(end) ? end : next;
+  }
+}

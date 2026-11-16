@@ -47,6 +47,9 @@ int _calendarDays(DateTime from, DateTime to) => DateTime.utc(
   to.day,
 ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
 
+/// Whole calendar days from [from] to [to].
+int calendarDaysBetween(DateTime from, DateTime to) => _calendarDays(from, to);
+
 double wattHoursToKwh(double watts, double hours) => watts * hours / 1000;
 
 /// One bar of the usage chart.
