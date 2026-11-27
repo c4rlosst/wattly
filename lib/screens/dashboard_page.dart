@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 
 import '../calc.dart';
+import '../cycle_history.dart';
 import '../format.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -42,6 +43,19 @@ class _DashboardPageState extends State<DashboardPage> {
         ? metered * store.ratePerKwh
         : estimatedCost;
     final latest = store.latestReading;
+    final change = _period == Period.today
+        ? null
+        : usageChange(
+            kwhSoFar: headlineKwh,
+            periodStart: from,
+            now: now,
+            previous: previousCycle(
+              store.entries,
+              store.readings,
+              now,
+              resetDay: store.monthlyResetDay,
+            ),
+          );
 
     return CustomScrollView(
       // Each tab scrolls on its own; they must not share the route's controller.
@@ -134,6 +148,13 @@ class _DashboardPageState extends State<DashboardPage> {
                         color: p.accentText,
                       ),
                     ),
+                    if (change != null)
+                      _ChangeRow(
+                        change: change,
+                        than: store.monthlyResetDay == 1
+                            ? 'last month'
+                            : 'last cycle',
+                      ),
                     const SizedBox(height: 16),
                     UsageBars(
                       key: ValueKey(_period),
@@ -262,6 +283,66 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// "12% higher than last month", with the daily averages behind it.
+class _ChangeRow extends StatelessWidget {
+  const _ChangeRow({required this.change, required this.than});
+
+  final UsageChange change;
+  final String than;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final percent = change.percent.round();
+    final up = percent > 0;
+    final color = percent == 0
+        ? p.secondary
+        : up
+        ? CupertinoColors.systemRed
+        : p.green;
+    return Padding(
+      key: const Key('usage-change'),
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (percent != 0) ...[
+                Icon(
+                  up
+                      ? CupertinoIcons.arrow_up_right
+                      : CupertinoIcons.arrow_down_right,
+                  size: 16,
+                  color: color,
+                ),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  percent == 0
+                      ? 'About the same as $than'
+                      : '${percent.abs()}% ${up ? 'higher' : 'lower'} than $than',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            'Averaging ${formatKwh(change.perDayNow)}/day, '
+            'was ${formatKwh(change.perDayBefore)}/day',
+            style: TextStyle(fontSize: 12, color: p.secondary),
+          ),
+        ],
+      ),
     );
   }
 }

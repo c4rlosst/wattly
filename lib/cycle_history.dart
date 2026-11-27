@@ -106,6 +106,64 @@ List<CycleSummary> cycleHistory(
   return cycles.reversed.toList();
 }
 
+/// The billing cycle before the current one, measured the same way as the
+/// Cycles screen (meter readings if it has them, otherwise device logs).
+/// Null if there is nothing logged in it.
+CycleSummary? previousCycle(
+  Iterable<UsageEntry> entries,
+  Iterable<MeterReading> readings,
+  DateTime now, {
+  required int resetDay,
+}) {
+  final current = billingCycleStart(now, resetDay);
+  final start = billingBoundary(current.year, current.month - 1, resetDay);
+  // Look from just after the cycle ends, so a reading exactly at its end
+  // still closes it, and keep only what could belong to it.
+  final cycles = cycleHistory(
+    entries.where((e) => !e.time.isBefore(start) && e.time.isBefore(current)),
+    readings.where((r) => !r.time.isBefore(start) && !r.time.isAfter(current)),
+    current.add(const Duration(seconds: 1)),
+    resetDay: resetDay,
+  );
+  for (final cycle in cycles) {
+    if (cycle.start == start) return cycle;
+  }
+  return null;
+}
+
+/// How this period's pace compares with the last cycle's.
+class UsageChange {
+  const UsageChange({required this.perDayNow, required this.perDayBefore});
+
+  /// Average kWh per day so far this period, and over the whole last cycle.
+  final double perDayNow;
+  final double perDayBefore;
+
+  /// Positive when usage is up, negative when it is down.
+  double get percent => (perDayNow - perDayBefore) / perDayBefore * 100;
+}
+
+/// Compares usage so far in a period (a week or a cycle that began at
+/// [periodStart]) with the last cycle, per day, so a half-finished week isn't
+/// held against a whole month. Null when there is nothing fair to compare:
+/// under a day has passed, or the last cycle has no usage to measure against.
+UsageChange? usageChange({
+  required double kwhSoFar,
+  required DateTime periodStart,
+  required DateTime now,
+  required CycleSummary? previous,
+}) {
+  final before = previous?.kwh;
+  if (previous == null || before == null || before <= 0) return null;
+  final elapsedDays = now.difference(periodStart).inMinutes / (24 * 60);
+  if (elapsedDays < 1) return null;
+  final previousDays = calendarDaysBetween(previous.start, previous.end);
+  return UsageChange(
+    perDayNow: kwhSoFar / elapsedDays,
+    perDayBefore: before / previousDays,
+  );
+}
+
 /// One week of a cycle, counted from the cycle's first day (the last week may
 /// be shorter). [cost] is null when it can't be worked out.
 class CycleWeek {

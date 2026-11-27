@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wattly/calc.dart';
 import 'package:wattly/cycle_history.dart';
 import 'package:wattly/main.dart';
 import 'package:wattly/models.dart';
@@ -55,6 +56,131 @@ void main() {
       final weeks = cycles.last.weeks(0);
       expect(weeks.map((w) => w.kwh), [2, 0, 0, 0, 3]);
       expect(weeks[0].cost, 20); // logged at its own rate, even with no price
+    });
+  });
+
+  group('change compared with last month', () {
+    final entries = [
+      for (var day = 1; day <= 31; day++) entry(DateTime(2027, 1, day, 12), 1),
+    ];
+    final now = DateTime(2027, 2, 11, 10); // a Thursday; the week began Feb 8
+
+    test('finds the previous cycle and its daily pace', () {
+      final previous = previousCycle(entries, [], now, resetDay: 1)!;
+      expect(previous.start, DateTime(2027, 1, 1));
+      expect(previous.kwh, 31);
+      final change = usageChange(
+        kwhSoFar: 3.5 * 2,
+        periodStart: DateTime(2027, 2, 8),
+        now: now,
+        previous: previous,
+      )!;
+      expect(change.perDayBefore, 1);
+      expect(change.perDayNow, closeTo(7 / (3 + 10 / 24), 1e-9));
+      expect(change.percent, closeTo(7 / (3 + 10 / 24) * 100 - 100, 1e-9));
+    });
+
+    test('a lower pace is a negative change', () {
+      final previous = previousCycle(entries, [], now, resetDay: 1)!;
+      final change = usageChange(
+        kwhSoFar: 1,
+        periodStart: DateTime(2027, 2, 1),
+        now: now,
+        previous: previous,
+      )!;
+      expect(change.percent, lessThan(0));
+    });
+
+    test('says nothing when there is nothing fair to compare', () {
+      final previous = previousCycle(entries, [], now, resetDay: 1);
+      // Less than a day into the period.
+      expect(
+        usageChange(
+          kwhSoFar: 5,
+          periodStart: DateTime(2027, 2, 11, 2),
+          now: now,
+          previous: previous,
+        ),
+        isNull,
+      );
+      // No last cycle at all, or one with no usage.
+      expect(previousCycle([], [], now, resetDay: 1), isNull);
+      expect(
+        usageChange(
+          kwhSoFar: 5,
+          periodStart: DateTime(2027, 2, 1),
+          now: now,
+          previous: null,
+        ),
+        isNull,
+      );
+      expect(
+        usageChange(
+          kwhSoFar: 5,
+          periodStart: DateTime(2027, 2, 1),
+          now: now,
+          previous: previousCycle(
+            [entry(DateTime(2027, 1, 5), 0)],
+            [],
+            now,
+            resetDay: 1,
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('meter readings give the previous cycle too', () {
+      final previous = previousCycle(
+        [],
+        [
+          reading(DateTime(2027, 1, 1), 100),
+          reading(DateTime(2027, 2, 1), 162),
+        ],
+        now,
+        resetDay: 1,
+      )!;
+      expect(previous.kwh, 62);
+    });
+
+    testWidgets('the Usage tab shows it', (tester) async {
+      tester.view.physicalSize = const Size(780, 2000);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final store = WattlyStore(await SharedPreferences.getInstance());
+      final today = DateTime.now();
+      // A cycle that began five days ago (or so), so a day has surely passed.
+      final fiveAgo = today.subtract(const Duration(days: 5)).day;
+      store.setMonthlyResetDay(fiveAgo > 28 ? 28 : fiveAgo);
+      final start = billingCycleStart(today, store.monthlyResetDay);
+      final before = billingBoundary(
+        start.year,
+        start.month - 1,
+        store.monthlyResetDay,
+      );
+      store
+        ..addUsage(
+          label: 'Heater',
+          watts: 30000,
+          hours: 1,
+          time: before.add(const Duration(days: 1)),
+        )
+        ..addUsage(
+          label: 'Heater',
+          watts: 6000,
+          hours: 1,
+          time: today.subtract(const Duration(hours: 2)),
+        );
+      await tester.pumpWidget(WattlyApp(store: store));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('usage-change')), findsOneWidget);
+      expect(find.textContaining('%'), findsOneWidget);
+      expect(find.textContaining('than last'), findsOneWidget);
+      // Not on the Today view.
+      await tester.tap(find.text('Today'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('usage-change')), findsNothing);
     });
   });
 
